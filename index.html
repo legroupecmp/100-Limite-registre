@@ -2,12 +2,12 @@
 <html lang="fr-CA">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="light">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Registre automobile 100 Limite</title>
 <meta name="claude:search" content="Application de tenue de livres en français pour un commerçant de véhicules d'occasion au Québec. On y inscrit les achats, les frais de remise à neuf, les ventes et les échanges, on suit la marge et les TPS/TVQ par mois, et on exporte en CSV ou PDF.">
 <style>
-:root{--bg:#f2f5f8;--card:#fff;--ink:#13263a;--mut:#56687c;--line:#d8e1ea;--acc:#1b4f7a;--acc-ink:#fff;--soft:#e6eff7;--navy:#12385a;--ok:#0f7a4a;--bad:#b42318;--warn:#8a5300;--warnbg:#fff4dc}
-@media (prefers-color-scheme:dark){:root{--bg:#0f141d;--card:#171e2a;--ink:#e8ecf3;--mut:#9aa6b8;--line:#2a3444;--acc:#85bce8;--acc-ink:#08182a;--soft:#1c3149;--navy:#0c2740;--ok:#4fd19a;--bad:#ff8f85;--warn:#f3c56b;--warnbg:#3a2e12}}
+:root{color-scheme:light;--bg:#f2f5f8;--card:#fff;--ink:#13263a;--mut:#56687c;--line:#d8e1ea;--acc:#1b4f7a;--acc-ink:#fff;--soft:#e6eff7;--navy:#12385a;--ok:#0f7a4a;--bad:#b42318;--warn:#8a5300;--warnbg:#fff4dc}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
@@ -129,6 +129,10 @@ header{background:linear-gradient(135deg,#fff,#e8f1f9);color:#12385a;border-bott
 .logo{height:64px}
 @media (max-width:760px){.logo{height:70px}}
 .taxes{display:flex;gap:10px}
+.voix{display:flex;flex-wrap:wrap;gap:8px;background:var(--soft);border-radius:12px;padding:10px;margin-bottom:12px}
+.voix .dicte{flex:1;width:auto;min-width:180px}.voix .vmsg{flex-basis:100%;margin:0}
+.voix .actif{background:var(--bad);border-color:var(--bad)}
+@media (max-width:560px){.voix .dicte{flex-basis:100%;order:-1}.voix button{flex:1}}
 </style>
 </head>
 <body>
@@ -363,7 +367,7 @@ function formFacture(id){
     if(id)Object.assign(x,y);else db.factures.push({id:uid(),...y});
     if(!dans(y.date))per=y.date.slice(0,7);
     sauver();dlg.close();rendre();toast("Facture enregistrée")});
-  dlg.showModal();maj();
+  zoneVoix("facture");dlg.showModal();maj();
 }
 let minuterie;
 function toast(m){const t=$("#toast");t.textContent=stockageOk?"✓ "+m:"Non conservé : téléchargez une sauvegarde";t.hidden=false;clearTimeout(minuterie);minuterie=setTimeout(()=>t.hidden=true,2600)}
@@ -463,7 +467,7 @@ function formAchat(id){
     if(id){Object.assign(a,x);if(s)s.niv=x.niv}else db.achats.push({id:uid(),...x});
     if(!dans(x.date))per=x.date.slice(0,7);
     sauver();dlg.close();rendre();toast("Achat enregistré")});
-  dlg.showModal();majNiv(f.elements.niv);maj();
+  zoneVoix("achat");dlg.showModal();majNiv(f.elements.niv);maj();
 }
 
 function formVente(id){
@@ -529,7 +533,7 @@ function formVente(id){
     synchroEchange(obj,lie);
     if(!dans(x.date))per=x.date.slice(0,7);
     sauver();dlg.close();rendre();toast("Vente enregistrée")});
-  dlg.showModal();majNiv(el.niv);majNiv(el.eNiv);maj();
+  zoneVoix("vente");dlg.showModal();majNiv(el.niv);majNiv(el.eNiv);maj();
 }
 /* Crée, met à jour ou retire l'achat issu d'un échange */
 function synchroEchange(v,lie){
@@ -558,6 +562,199 @@ async function supprimer(type,id){
     db.ventes.splice(db.ventes.indexOf(v),1);if(lie)retirerLie(lie)}
   sauver();rendre();
 }
+
+/* ---------- Dictée : remplit les formulaires à partir d'une phrase ---------- */
+const MARQUES=["Acura","Audi","BMW","Buick","Cadillac","Chevrolet","Chrysler","Dodge","Fiat","Ford","Genesis","GMC","Honda","Hyundai","Infiniti","Jaguar","Jeep","Kia","Land Rover","Lexus","Lincoln","Mazda","Mercedes","Mini","Mitsubishi","Nissan","Pontiac","Porsche","Ram","Saturn","Scion","Subaru","Suzuki","Tesla","Toyota","Volkswagen","Volvo"];
+const UNITES={zéro:0,un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,treize:13,quatorze:14,quinze:15,seize:16,trente:30,quarante:40,cinquante:50,soixante:60};
+const MOT="(?:zéro|une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|cents?|mille)";
+const SUITE=new RegExp(`(?<![\\p{L}\\d])${MOT}(?:(?:[\\s-]+(?:et[\\s-]+)?)${MOT})*(?=\\s*(?:dollars?|piasses?|piastres?|\\$|kilom))`,"giu");
+function enChiffres(t){let tot=0,c=0;for(const m of t.toLowerCase().split(/[\s-]+/)){
+  if(m==="vingt"||m==="vingts")c+=c%100===4?76:20;
+  else if(m==="cent"||m==="cents"){const u=c%100||1;c=c-c%100+u*100}
+  else if(m==="mille"){tot+=(c||1)*1000;c=0}
+  else if(m in UNITES)c+=UNITES[m]}return String(tot+c)}
+const NOMBRE="(?:\\d{1,3}(?:[ \\u00a0\\u202f.,]\\d{3})+(?!\\d)|\\d+)(?:[.,]\\d{1,2}(?!\\d))?";
+const val=n=>cents(n.replace(/[ \u00a0\u202f]/g,"").replace(/[.,](?=\d{3}(\D|$))/g,""));
+const ARGENT=new RegExp(`\\$\\s?(${NOMBRE})|(${NOMBRE})\\s*(?:\\$|dollars?|piasses?|piastres?)(?:\\s*(?:et\\s*)?(\\d{1,2})\\s*(?:cents?|sous))?`,"i");
+/* retire de ctx.t le premier motif trouvé */
+function prendre(ctx,re){const m=ctx.t.match(re);if(m)ctx.t=ctx.t.slice(0,m.index)+" , "+ctx.t.slice(m.index+m[0].length);return m}
+function prendreArgent(ctx,repli){
+  let m=prendre(ctx,ARGENT);
+  if(m)return val(m[1]||m[2])+(m[3]?+m[3]:0);
+  m=prendre(ctx,new RegExp(`(?:prix|montant|total|valeur|pour|à)\\s*(?:de\\s*)?(${NOMBRE})`,"i"));
+  if(m)return val(m[1]);
+  if(repli){const tous=[...ctx.t.matchAll(new RegExp(NOMBRE,"g"))];if(tous.length){const d=tous.at(-1);ctx.t=ctx.t.slice(0,d.index)+" , "+ctx.t.slice(d.index+d[0].length);return val(d[0])}}
+  return null;
+}
+function prendreDate(ctx){
+  const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+  let m;
+  if((m=prendre(ctx,/avant[- ]hier|(?<!\p{L})hier(?!\p{L})|aujourd['’]hui/iu))){const d=new Date();d.setDate(d.getDate()-(/avant/i.test(m[0])?2:/^hier/i.test(m[0])?1:0));return iso(d)}
+  m=prendre(ctx,new RegExp(`(?:(?:en date du|le)\\s+)?(?<!\\d)(1er|premier|\\d{1,2})\\s+(${MOIS.join("|")}|fevrier|aout|decembre)(?:\\s+(20\\d\\d))?`,"i"));
+  if(!m)return null;
+  const j=/er|premier/i.test(m[1])?1:+m[1],net=x=>x.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase(),mo=MOIS.map(net).indexOf(net(m[2]));
+  let a=+m[3]||new Date().getFullYear();if(!m[3]&&new Date(a,mo,j)>new Date())a--;
+  return `${a}-${String(mo+1).padStart(2,"0")}-${String(j).padStart(2,"0")}`;
+}
+function prendreTaxes(ctx){
+  const r={};
+  if(prendre(ctx,/sans\s+(?:les\s+)?taxes?|pas de taxes?|non taxable/i))r.tps=r.tvq=false;
+  if(prendre(ctx,/(?:sans|pas de)\s+(?:la\s+)?tps/i))r.tps=false;
+  if(prendre(ctx,/(?:sans|pas de)\s+(?:la\s+)?tvq/i))r.tvq=false;
+  if(prendre(ctx,/(?:avec|plus)\s+(?:les\s+)?taxes|taxes?\s+incluses?/i))r.tps=r.tvq=true;
+  if(prendre(ctx,/(?:avec|plus)\s+(?:la\s+)?tps/i))r.tps=true;
+  if(prendre(ctx,/(?:avec|plus)\s+(?:la\s+)?tvq/i))r.tvq=true;
+  return r;
+}
+function prendreMode(ctx){
+  const l=[[/(?:payée?\s+)?(?:par\s+)?carte de crédit/i,4],[/(?:par\s+)?(?:chèque(?: certifié)?|traite)/i,1],[/(?:par\s+)?virement/i,2],[/(?:avec\s+)?(?:un\s+)?financ(?:ement|ée?)/i,3],[/(?:(?:payée?\s+)?(?:en\s+|au\s+)?comptant|(?:par\s+)?(?:carte de )?débit|interac)/i,0]];
+  for(const[re,i]of l)if(prendre(ctx,re))return MODES[i];
+}
+function prendreNiv(ctx){
+  const k=ctx.t.match(/(?<!\p{L})(?:niv|n\.i\.v\.?|vin|numéro de série)(?!\p{L})\s*:?\s*/iu);
+  if(k){
+    let i=k.index+k[0].length,niv="",fin=i;
+    const re=/[\s\-.]*([A-Za-z0-9]+)/y;re.lastIndex=i;let m;
+    while(niv.length<17&&(m=re.exec(ctx.t))){const w=m[1];if(!(/\d/.test(w)||w.length<=3)||/^(km|de|le|la|un|an|au|à)$/i.test(w))break;niv+=w;fin=re.lastIndex}
+    ctx.t=ctx.t.slice(0,k.index)+" , "+ctx.t.slice(fin);
+    return niv.toUpperCase().slice(0,17);
+  }
+  const m=prendre(ctx,/\b(?=[A-Za-z]*\d)[A-Za-z0-9]{17}\b/);
+  return m?m[0].toUpperCase():"";
+}
+function prendreVehicule(ctx){
+  const r={};
+  const y=prendre(ctx,/(?<![\d$])(19[89]\d|20[0-4]\d)(?![\d$])/);if(y)r.annee=y[1];
+  const m=ctx.t.match(new RegExp(`(?<!\\p{L})(${MARQUES.join("|")}|Chevy|Mercedes[- ]Benz)(?!\\p{L})`,"iu"));
+  if(!m)return r;
+  r.marque=/chevy/i.test(m[1])?"Chevrolet":/benz/i.test(m[1])?"Mercedes-Benz":MARQUES.find(x=>x.toLowerCase()===m[1].toLowerCase());
+  const suite=ctx.t.slice(m.index+m[0].length),mm=suite.match(/^\s+((?:(?:grand|santa|model|modèle|série|town|[a-z])[\s-]+)?[\p{L}\d-]+)/iu);
+  let fin=m.index+m[0].length;
+  if(mm&&!/^(chez|de|à|au|pour|avec|sans|prix|niv|le|la)$/i.test(mm[1])){r.modele=mm[1].replace(/^\p{Ll}/u,c=>c.toUpperCase());fin+=mm[0].length}
+  ctx.t=ctx.t.slice(0,m.index)+" , "+ctx.t.slice(fin);
+  return r;
+}
+const NOM="((?:(?!(?<!\\p{L})(?:pour|prix|avec|sans|niv|une?|le|aujourd|hier|payée?|par|en|à|au)(?!\\p{L}))[^,.;\\d$])+)";
+const majuscule=s=>s.trim().replace(/^\p{Ll}/u,c=>c.toUpperCase());
+function trouverAuto(texte,liste){
+  const net=x=>" "+String(x).normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]+/g," ")+" ";
+  const t=net(texte),colle=texte.toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const notes=liste.map(a=>{let n=0;if(colle.includes(a.niv)||colle.includes(a.niv.slice(-6)))n+=10;if(a.modele&&t.includes(net(a.modele)))n+=3;if(a.marque&&t.includes(net(a.marque)))n+=2;if(n&&a.annee&&t.includes(net(a.annee)))n+=1;return [n,a]}).sort((x,y)=>y[0]-x[0]);
+  return notes[0]&&notes[0][0]>=2&&notes[0][0]>(notes[1]?.[0]||0)?notes[0][1]:null;
+}
+const preparer=t=>({t:(" "+t+" ").replace(SUITE,enChiffres).replace(/(\d+)\s+mille(?!\p{L})/giu,(m,n)=>n+"000")});
+
+function lirePhraseFacture(phrase,autos){
+  const c=preparer(phrase),r={};
+  r.date=prendreDate(c);const tx=prendreTaxes(c);r.avecTps=tx.tps;r.avecTvq=tx.tvq;r.mode=prendreMode(c);
+  const cats=[["essence",/essence|(?<!\p{L})gaz(?!\p{L})|diesel|carburant|station|shell|esso|petro[- ]?canada|ultramar/iu],["assurance",/assurance/i],["loyer",/loyer/i],["publicite",/publicité|annonce|kijiji|facebook|autohebdo/i],["services",/hydro|internet|téléphone|électricité|vidéotron|(?<!\p{L})bell(?!\p{L})/iu],["honoraires",/comptable|notaire|avocat|honoraires/i],["transport",/remorquage|transport|towing/i],["esthetique",/esthétique|lavage|polissage|débosselage|peinture/i],["reparation",/répar|mécanique|garage|frein|alignement|vidange|huile/i],["pieces",/pièces?|pneus?|batterie|pare[- ]brise|napa/i],["fournitures",/fournitures|papeterie|bureau en gros/i]];
+  r.categorie=cats.find(x=>x[1].test(c.t))?.[0]||"autre";
+  const no=prendre(c,/(?:numéro|no\.)\s*(?:de\s+facture\s*)?([A-Za-z0-9-]*\d[A-Za-z0-9-]*)/i);if(no)r.numero=no[1];
+  let total=prendreArgent(c,false);
+  const auto=trouverAuto(c.t,autos);if(auto){r.achatId=auto.id;prendre(c,/(?:pour|sur)\s+(?:la|le|l['’])[^,]*/i)}
+  total??=prendreArgent(c,true);if(total!==null)r.total=total;
+  const chez=c.t.match(new RegExp("(?<!\\p{L})(?:chez|fournisseur)\\s+"+NOM,"iu"));
+  let f=chez?chez[1]:c.t.split(/[,;]|\.(?=\s|$)/).map(s=>s.replace(/(?<!\p{L})(?:une?|la|le)?\s*facture(?!\p{L})|(?<!\p{L})(?:de |d['’]\s*)?(?:essence|gaz|diesel|réparations?|pièces?|pneus?|publicité|loyer|remorquage)(?!\p{L})|(?<!\p{L})(?:ajouter?|montant|total|payée?|taxes?|dollars?|de|du|pour|à|au|chez|par)(?!\p{L})|d['’](?=\s)/giu," ").replace(/\s+/g," ").trim()).find(s=>/\p{L}{2}/u.test(s));
+  if(f)r.fournisseur=majuscule(f);
+  return r;
+}
+function lirePhraseAchat(phrase){
+  const c=preparer(phrase),r={};
+  r.date=prendreDate(c);const tx=prendreTaxes(c);r.inscrit=tx.tps;r.tvqPrix=tx.tvq;
+  r.niv=prendreNiv(c);
+  const km=prendre(c,new RegExp(`(${NOMBRE})\\s*(?:km|kilomètres?|kilos?)(?!\\p{L})`,"iu"));if(km)r.km=String(Math.round(val(km[1])/100));
+  const type=[["encan",/encan/i],["particulier",/particulier/i],["concessionnaire",/concessionnaire/i],["grossiste",/grossiste/i]].find(x=>x[1].test(c.t));if(type)r.type=type[0];
+  const prix=prendreArgent(c,false);
+  Object.assign(r,prendreVehicule(c));
+  const four=c.t.match(new RegExp("(?<!\\p{L})(?:chez|fournisseur|vendeur|particulier|acheté[e]? (?:à|de|au))\\s+"+NOM,"iu")),encan=c.t.match(new RegExp("(?<!\\p{L})(encan(?:\\s+"+NOM+")?)","iu"));
+  if(four)r.fournisseur=majuscule(four[1].trim().replace(/^l['’]\s*/i,""));else if(encan)r.fournisseur=majuscule(encan[1]);
+  const p=prix??prendreArgent(c,true);if(p!==null)r.prix=p;
+  return r;
+}
+function lirePhraseVente(phrase,autos){
+  const c=preparer(phrase),r={};
+  r.date=prendreDate(c);const tx=prendreTaxes(c);r.avecTps=tx.tps;r.percoitTvq=tx.tvq;
+  const e=c.t.match(/(?<!\p{L})[ée]change(?!\p{L})/iu);
+  if(e){
+    const d={t:c.t.slice(e.index+e[0].length)};c.t=c.t.slice(0,e.index).replace(/(?:avec\s+)?(?:une?\s+|en\s+|l['’]\s*)$/i,"");
+    const niv=prendreNiv(d),v=prendreArgent(d,false),veh2=prendreVehicule(d),valeur=v??prendreArgent(d,true);
+    r.echange={niv,valeur,desc:[veh2.annee,veh2.marque,veh2.modele].filter(Boolean).join(" ")};
+  }
+  r.mode=prendreMode(c);
+  r.typeClient=/commerçant|marchand/i.test(c.t)?"commercant":/entreprise|compagnie/i.test(c.t)?"entreprise":undefined;
+  const nom="(\\p{Lu}[\\p{L}'’-]+(?:\\s+\\p{Lu}[\\p{L}'’-]+){0,3})";
+  const cl=c.t.match(new RegExp("(?<!\\p{L})(?:[Cc]liente?|[Aa]cheteur)\\s+"+NOM,"u"))||c.t.match(new RegExp("(?<!\\p{L})(?:à|À)\\s+(?:[Mm]onsieur\\s+|[Mm]adame\\s+)?"+nom,"u"));
+  if(cl){r.client=majuscule(cl[1]);c.t=c.t.replace(cl[0]," , ")}
+  const auto=trouverAuto(c.t,autos);if(auto){r.achatId=auto.id;if(auto.modele)c.t=c.t.replace(new RegExp(auto.modele.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"i")," ");c.t=c.t.replace(new RegExp("(?<!\\d)"+(auto.annee||"0000")+"(?!\\d)")," ")}
+  const p=prendreArgent(c,true);if(p!==null)r.prix=p;
+  return r;
+}
+
+/* Écrit les valeurs dans le formulaire ouvert, sans jamais enregistrer */
+function remplir(type,phrase){
+  const f=dlg.querySelector("form");if(!f)return;
+  const el=f.elements,faits=[];
+  const dire2=m=>f.querySelector(".vmsg").textContent=m;
+  const poser=(n,v,lib)=>{if(v===undefined||v===null||v==="")return;const x=el[n];if(x.type==="checkbox")x.checked=v;else x.value=v;
+    x.dispatchEvent(new Event("input",{bubbles:true}));x.dispatchEvent(new Event("change",{bubbles:true}));if(lib)faits.push(lib)};
+  const argent=c=>c===undefined||c===null?undefined:saisie(c);
+  if(type==="facture"){
+    const r=lirePhraseFacture(phrase,db.achats);
+    poser("date",r.date,"date");poser("categorie",r.categorie,"catégorie");poser("fournisseur",r.fournisseur,"fournisseur");poser("total",argent(r.total),"total");
+    poser("avecTps",r.avecTps,"TPS");poser("avecTvq",r.avecTvq,"TVQ");poser("numero",r.numero,"numéro");poser("mode",r.mode,"paiement");poser("achatId",r.achatId,"véhicule");
+    if(!el.note.value)el.note.value=phrase.trim();
+  }else if(type==="achat"){
+    const r=lirePhraseAchat(phrase);
+    for(const[n,l]of [["date","date"],["fournisseur","fournisseur"],["type","type"],["niv","NIV"],["annee","année"],["marque","marque"],["modele","modèle"],["km","kilométrage"],["inscrit","TPS"],["tvqPrix","TVQ"]])poser(n,r[n],l);
+    poser("prix",argent(r.prix),"prix");
+  }else{
+    const dispo=db.achats.filter(a=>[...el.achatId.options].some(o=>o.value===a.id));
+    const r=lirePhraseVente(phrase,dispo);
+    poser("date",r.date,"date");poser("client",r.client,"client");poser("typeClient",r.typeClient,"type de client");poser("mode",r.mode,"paiement");
+    poser("achatId",r.achatId,"véhicule");poser("prix",argent(r.prix),"prix");poser("avecTps",r.avecTps,"TPS");poser("percoitTvq",r.percoitTvq,"TVQ");
+    if(r.echange){poser("avecEch",true);poser("eDesc",r.echange.desc,"échange");poser("eNiv",r.echange.niv,"NIV de l'échange");poser("eValeur",argent(r.echange.valeur),"valeur d'échange")}
+  }
+  const requis={facture:[["fournisseur","fournisseur"],["total","total"]],achat:[["fournisseur","fournisseur"],["niv","NIV"],["annee","année"],["marque","marque"],["modele","modèle"],["km","kilométrage"],["prix","prix"]],vente:[["client","client"],["niv","véhicule"],["prix","prix"]]}[type];
+  const manque=requis.filter(([n])=>!el[n].value||(n==="niv"&&el[n].value.length!==17)).map(x=>x[1]);
+  dire2((faits.length?`Rempli : ${faits.join(", ")}. `:"Je n'ai rien reconnu. ")+(manque.length?`À compléter : ${manque.join(", ")}. `:"")+"Vérifiez avant d'enregistrer.");
+}
+
+/* Micro : dictée de claude.ai dans la page Claude, reconnaissance du navigateur ailleurs (ex. GitHub) */
+const Reco=window.claude?null:(window.SpeechRecognition||window.webkitSpeechRecognition);
+let dictee=null,ecoute=null;
+const CLAVIER="Le micro n'est pas disponible ici. Touchez la case et utilisez le micro de votre clavier, ou tapez la phrase, puis « Remplir ».";
+function etatMicro(on){const b=dlg.querySelector("[data-micro]");if(b){b.textContent=on?"■ Terminer":"🎤 Dicter";b.classList.toggle("actif",on)}}
+function finEcoute(){const s=ecoute;ecoute=null;etatMicro(false);
+  if(s&&s.boite.isConnected&&dlg.open&&s.boite.value.trim())remplir(s.type,s.boite.value)}
+if(window.claude?.use)window.claude.use("dictation").then(d=>{if(!d)return;dictee=d;
+  d.onFinal(({text})=>{if(ecoute)ecoute.boite.value=(ecoute.boite.value+text).trimStart()});
+  d.onState(({state})=>{if(state==="idle"&&ecoute)finEcoute()})}).catch(()=>{});
+function micro(type){
+  const boite=dlg.querySelector(".dicte"),msg=dlg.querySelector(".vmsg");
+  if(ecoute){ecoute.stop();return}
+  if(!dictee&&!Reco){msg.textContent=CLAVIER;boite.focus();return}
+  boite.value="";msg.textContent="Parlez maintenant, puis touchez « Terminer ».";
+  if(dictee){
+    ecoute={type,boite,stop:()=>dictee.stop()};etatMicro(true);
+    dictee.start({language:"fr-CA"}).catch(()=>{ecoute=null;etatMicro(false);msg.textContent=CLAVIER});
+  }else{
+    const r=new Reco();r.lang="fr-CA";r.interimResults=true;r.continuous=true;
+    r.onresult=e=>boite.value=[...e.results].map(x=>x[0].transcript).join("");
+    r.onerror=e=>{if(e.error!=="no-speech"&&e.error!=="aborted"){ecoute=null;etatMicro(false);msg.textContent=CLAVIER}};
+    r.onend=()=>{if(ecoute)finEcoute()};
+    ecoute={type,boite,stop:()=>r.stop()};etatMicro(true);
+    try{r.start()}catch(e){ecoute=null;etatMicro(false);msg.textContent=CLAVIER}
+  }
+}
+const EXEMPLES={facture:"Canadian Tire, 150 $",achat:"Acheté à l'encan Adesa, Honda Civic 2019, 85 000 km, 12 500 $",vente:"Vendu la Civic à Jean Tremblay, 15 995 $, financement"};
+function zoneVoix(type){
+  dlg.querySelector("form > header").insertAdjacentHTML("afterend",`<div class="voix"><button type="button" class="pri" data-micro>🎤 Dicter</button><input class="dicte" aria-label="Phrase dictée" placeholder="Ex. : ${esc(EXEMPLES[type])}"><button type="button" data-remplir>Remplir</button><p class="vmsg small mut" role="status">Dites tout en une phrase, les champs se remplissent. Rien n'est enregistré sans votre accord.</p></div>`);
+  const z=dlg.querySelector(".voix"),boite=z.querySelector(".dicte");
+  z.querySelector("[data-micro]").onclick=()=>micro(type);
+  z.querySelector("[data-remplir]").onclick=()=>remplir(type,boite.value);
+  boite.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();remplir(type,boite.value)}});
+}
+dlg.addEventListener("close",()=>{if(ecoute){const s=ecoute;ecoute=null;s.stop()}});
 
 /* ---------- Exportations ---------- */
 let telechargements=null;
