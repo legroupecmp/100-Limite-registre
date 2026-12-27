@@ -326,7 +326,7 @@ function vueAchats(){
   const list=db.achats.filter(a=>filtreStock==="stock"?!venteDe(a):dans(a.date)).sort((x,y)=>y.date.localeCompare(x.date));
   const stock=db.achats.filter(a=>!venteDe(a));
   return `<div class="kpis">${kpi("Véhicules en stock",stock.length,"toutes périodes")}${kpi("Valeur du stock au coût",fmt(somme(stock,a=>calcAchat(a).cout)),"")}</div>
-  <div class="card"><div class="bar"><h2>Achats</h2><span class="sp"></span><button class="pri" data-new="achat">+ Ajouter un achat</button><button id="btnInv">Importer un inventaire</button><input type="file" id="impInv" accept=".csv,.txt,.xlsx,.xls" hidden>${RECH}
+  <div class="card"><div class="bar"><h2>Achats</h2><span class="sp"></span><button class="pri" data-new="achat">+ Ajouter un achat</button><button id="btnInv">Importer un inventaire</button><input type="file" id="impInv" accept=".pdf,application/pdf,.csv,.txt,.xlsx,.xls" hidden>${RECH}
    <select id="fStock" style="width:auto" aria-label="Affichage"><option value="tous">Achats de la période</option><option value="stock" ${filtreStock==="stock"?"selected":""}>Tout l'inventaire en stock</option></select></div>
   <p class="err" id="expMsg" hidden></p>
   ${list.length?table([["Date"],["NIV"],["Véhicule"],["Fournisseur"],["Prix d'achat",1],["Frais",1],["Coût de revient",1],["Total TTC",1],["Statut"],[""]],
@@ -771,7 +771,7 @@ function zoneVoix(type){
 }
 dlg.addEventListener("close",()=>{if(ecoute){const s=ecoute;ecoute=null;s.stop()}});
 
-/* ---------- Importer un inventaire (CSV ou Excel) ---------- */
+/* ---------- Importer un inventaire (PDF, CSV ou Excel) ---------- */
 const CHAMPS_INV=[["niv","NIV",["niv","vin","noserie","nodeserie","numerodeserie","numeroserie","serie","numerodidentification"]],["annee","Année",["annee","year","an"]],["marque","Marque",["marque","make","fabricant"]],["modele","Modèle",["modele","model"]],["km","Kilométrage",["km","kilometrage","odometre","odometer","mileage"]],["prix","Prix d'achat (coûtant), avant taxes",["coutant","prixcoutant","prixdachat","prixachat","coutdachat","coutachat","cost","cout"]],["date","Date d'achat",["datedachat","dateachat","datedacquisition","dateacquisition","datedentree","dateentree"]],["fournisseur","Fournisseur",["fournisseur","vendeur","provenance","acheteade"]],["description","Description (si année, marque et modèle sont ensemble)",["description","vehicule"]],["statut","Statut (les « vendus » sont ignorés)",["statut","status"]]];
 const cle=x=>String(x??"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]/g,"");
 function lireCSV(texte){
@@ -795,6 +795,7 @@ function valeurCellule(v){
 async function lireFichier(f){
   if(/\.xls$/i.test(f.name))throw "Ancien format .xls : ouvrez-le dans Excel et enregistrez-le en .xlsx ou en CSV.";
   const data=await f.arrayBuffer();
+  if(/\.pdf$/i.test(f.name)||f.type==="application/pdf")return lirePDF(data);
   if(/\.xlsx$/i.test(f.name)){
     try{await chargerExcel()}catch(e){throw "Le module Excel n'a pas pu être chargé (connexion Internet requise). Essayez avec un fichier CSV."}
     const wb=new ExcelJS.Workbook();await wb.xlsx.load(data);const ws=wb.worksheets[0],l=[];
@@ -803,6 +804,32 @@ async function lireFichier(f){
   }
   let t;try{t=new TextDecoder("utf-8",{fatal:true}).decode(data)}catch(e){t=new TextDecoder("windows-1252").decode(data)}
   return lireCSV(t.replace(/^\ufeff/,""));
+}
+/* Dépliant PDF de véhicules (AMVOQ) : une fiche par véhicule. Le prix affiché est le prix de vente, il n'est pas repris. */
+function chargerScript(src){return new Promise((ok,non)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>{s.remove();non()};document.head.append(s)})}
+async function lirePDF(data){
+  const base="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+  try{
+    if(!window.pdfjsLib)await chargerScript(base+"pdf.min.js");
+    if(!window.pdfjsWorker)await chargerScript(base+"pdf.worker.min.js");
+  }catch(e){throw "Le module PDF n'a pas pu être chargé (connexion Internet requise)."}
+  let texte="";
+  try{
+    const doc=await pdfjsLib.getDocument({data}).promise;
+    for(let n=1;n<=doc.numPages;n++){const c=await (await doc.getPage(n)).getTextContent();texte+=c.items.map(i=>i.str+(i.hasEOL?" ":"")).join(" ")+" "}
+  }catch(e){throw "Ce PDF ne peut pas être lu (fichier abîmé ou protégé)."}
+  return fichesPDF(texte);
+}
+function fichesPDF(texte){
+  const lignes=[["NIV","Année","Marque","Modèle","Kilométrage"]];
+  for(const bloc of texte.replace(/\s+/g," ").split(/Description du véhicule/i).slice(1)){
+    const niv=(bloc.match(/N.\s*de série.*?\b([A-HJ-NPR-Z0-9]{17})\b/i)||[])[1]||"";
+    const km=((bloc.match(/Odomètre\D*?(\d[\d ]*?)\s*Km/i)||[])[1]||"").replace(/ /g,"");
+    const v=bloc.match(/Marque Année Modèle (.+?) ((?:19|20)\d\d) (.+?) Type de moteur/i)||[];
+    lignes.push([niv,v[2]||"",v[1]||"",v[3]||"",km||"0"]);
+  }
+  if(lignes.length<2)throw "Aucune fiche de véhicule trouvée dans ce PDF. Utilisez le dépliant de véhicules de l'AMVOQ, pas une image numérisée.";
+  return lignes;
 }
 function chargerExcel(){
   return window.ExcelJS?Promise.resolve():new Promise((ok,non)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";s.onload=ok;s.onerror=()=>{s.remove();non()};document.head.append(s)});
@@ -854,7 +881,7 @@ function dialogueImport(nom,lignes){
   const maj=()=>{const{col,ajouts,ignores}=lire(),sansPrix=ajouts.filter(a=>!a.prix).length;
     const notes=[ignores.niv&&`${ignores.niv} sans NIV valide de 17 caractères`,ignores.double&&`${ignores.double} déjà inscrit(s) ou en double`,ignores.vendu&&`${ignores.vendu} marqué(s) vendu(s)`].filter(Boolean);
     f.querySelector("#apercu").innerHTML=col.niv<0?"<b>Choisissez la colonne du NIV.</b>":`<b>${ajouts.length} véhicule(s) à ajouter</b>${notes.length?`<br>Ignorés : ${notes.join(", ")}.`:""}${sansPrix?`<br>${sansPrix} sans prix d'achat : à compléter après l'importation.`:""}
-    <ul class="small">${ajouts.slice(0,5).map(a=>`<li>${esc(veh(a))} · ${esc(a.niv)} · ${fmt(a.prix)}</li>`).join("")}</ul>`;
+    <ul class="small">${ajouts.slice(0,5).map(a=>`<li>${esc(veh(a))} · ${esc(a.niv)} · ${a.prix?fmt(a.prix):"coût à compléter"}</li>`).join("")}</ul>`;
     const b=f.querySelector("#okImp");b.disabled=!ajouts.length;b.textContent=`Importer ${ajouts.length} véhicule(s)`};
   f.addEventListener("change",maj);
   f.addEventListener("submit",e=>{e.preventDefault();const{ajouts}=lire();if(!ajouts.length)return;
