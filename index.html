@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr-CA">
 <head>
+<meta name="robots" content="noindex">
 <meta charset="utf-8">
 <meta name="color-scheme" content="light">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -134,6 +135,13 @@ header{background:linear-gradient(135deg,#fff,#e8f1f9);color:#12385a;border-bott
 .voix .actif{background:var(--bad);border-color:var(--bad)}
 @media (max-width:560px){.voix .dicte{flex-basis:100%;order:-1}.voix button{flex:1}}
 </style>
+<style>
+#porte{position:fixed;inset:0;z-index:50;background:#f4f5f7;display:flex;align-items:center;justify-content:center;padding:16px}
+#porte[hidden],#compte[hidden]{display:none}
+#porte .card{width:min(360px,100%);text-align:center}
+#porte form{display:grid;gap:10px;text-align:left}
+#compte{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;font-size:.85rem;color:#555;padding:14px 12px 90px}
+</style>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none"><symbol id="i-accueil" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></symbol><symbol id="i-achat" viewBox="0 0 24 24"><path d="M5 16v3m14-3v3M3 16v-4l2-5h14l2 5v4zM3 12h18M7 14h.01M17 14h.01"/></symbol><symbol id="i-vente" viewBox="0 0 24 24"><path d="M12 2v20M17 6H9.5a3 3 0 000 6h5a3 3 0 010 6H6"/></symbol><symbol id="i-facture" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></symbol><symbol id="i-donnees" viewBox="0 0 24 24"><path d="M12 3v12m-5-5l5 5 5-5M4 20h16"/></symbol></svg>
@@ -158,6 +166,12 @@ header{background:linear-gradient(135deg,#fff,#e8f1f9);color:#12385a;border-bott
  </div>
  <div id="vue"></div>
 </main>
+<div id="compte" hidden><span id="etat" role="status"></span><span id="qui"></span><button type="button" class="sm" id="sortir">Déconnexion</button></div>
+<div id="porte"><div class="card"><h2>Registre automobile 100 Limite</h2><p id="porteTxt">Chargement…</p>
+<form hidden><label class="f">Courriel<input name="courriel" type="email" autocomplete="username" required></label>
+<label class="f">Mot de passe<input name="mdp" type="password" autocomplete="current-password" required></label>
+<button class="pri">Se connecter</button><button type="button" class="sm" id="oubli">Mot de passe oublié</button></form>
+<p class="err" role="alert" hidden></p></div></div>
 <div id="toast" role="status" hidden></div>
 <dialog id="dlg"></dialog>
 <dialog id="conf" style="width:min(420px,calc(100vw - 20px))"><form method="dialog"><p id="confTxt" style="margin-top:0"></p><div class="act"><button value="non">Annuler</button><button class="pri" value="oui" id="confOui">Confirmer</button></div></form></dialog>
@@ -304,7 +318,7 @@ function vueBord(){
    ${tx.length?table([["Date"],["Type"],["NIV"],["Véhicule"],["Coût de revient",1],["Prix de vente",1],["Échange",1],["Profit brut",1],["Facture",1]],
      tx.map(r=>`<tr>${td("Date",r.date)}${td("Type",`<span class="tag ${r.type==="Vente"?"ok":""}">${r.type}</span>`)}${td("NIV",esc(r.niv),"niv")}${td("Véhicule",`<span>${esc(r.veh)}<br><span class="mut small">${esc(r.tiers)}</span></span>`)}${td("Coût de revient",o(r.cout),"n")}${td("Prix de vente",o(r.prix),"n")}${td("Échange",o(r.ech),"n")}${td("Profit brut",r.profit===null?"":signe(r.profit),"n")}${td("Facture",r.fact===undefined?"":fmt(r.fact),"n")}</tr>`).join(""),
      `<tfoot><tr>${td("","Total des ventes")}<td></td><td></td><td></td>${td("Coût des véhicules vendus",fmt(t.cout),"n")}${td("Ventes",fmt(t.ventes),"n")}${td("Échanges",fmt(t.echanges),"n")}${td("Marge brute",signe(t.marge),"n")}${td("Factures",fmt(somme(b.factures,f=>f.ht)),"n")}</tr></tfoot>`)
-    :`<div class="empty">Aucune transaction pour ${esc(libPeriode())}.${db.achats.length?"":`<br><br><button data-demo>Charger des données d'exemple (fictives)</button>`}</div>`}
+    :`<div class="empty">Aucune transaction pour ${esc(libPeriode())}.</div>`}
   </div>`;
 }
 let filtreStock="tous";
@@ -312,10 +326,11 @@ function vueAchats(){
   const list=db.achats.filter(a=>filtreStock==="stock"?!venteDe(a):dans(a.date)).sort((x,y)=>y.date.localeCompare(x.date));
   const stock=db.achats.filter(a=>!venteDe(a));
   return `<div class="kpis">${kpi("Véhicules en stock",stock.length,"toutes périodes")}${kpi("Valeur du stock au coût",fmt(somme(stock,a=>calcAchat(a).cout)),"")}</div>
-  <div class="card"><div class="bar"><h2>Achats</h2><span class="sp"></span><button class="pri" data-new="achat">+ Ajouter un achat</button>${RECH}
+  <div class="card"><div class="bar"><h2>Achats</h2><span class="sp"></span><button class="pri" data-new="achat">+ Ajouter un achat</button><button id="btnInv">Importer un inventaire</button><input type="file" id="impInv" accept=".csv,.txt,.xlsx,.xls" hidden>${RECH}
    <select id="fStock" style="width:auto" aria-label="Affichage"><option value="tous">Achats de la période</option><option value="stock" ${filtreStock==="stock"?"selected":""}>Tout l'inventaire en stock</option></select></div>
+  <p class="err" id="expMsg" hidden></p>
   ${list.length?table([["Date"],["NIV"],["Véhicule"],["Fournisseur"],["Prix d'achat",1],["Frais",1],["Coût de revient",1],["Total TTC",1],["Statut"],[""]],
-   list.map(a=>{const c=calcAchat(a),s=venteDe(a);return `<tr>${td("Date",a.date)}${td("NIV",esc(a.niv),"niv")}${td("Véhicule",`<span>${esc(veh(a))}<br><span class="mut small">${Number(a.km).toLocaleString("fr-CA")} km</span></span>`)}${td("Fournisseur",`<span>${esc(a.fournisseur)}<br><span class="mut small">${TYPES[a.type]||""}</span></span>`)}${td("Prix d'achat",fmt(a.prix),"n")}${td("Frais",fmt(c.fraisHT),"n")}${td("Coût de revient",fmt(c.cout),"n")}${td("Total TTC",fmt(c.ttc),"n")}${td("Statut",`<span class="tag ${s?"ok":""}">${s?"Vendu":"En stock"}</span>`)}${td("",`<span>${boutons("achat",a.id)}</span>`)}</tr>`}).join(""))
+   list.map(a=>{const c=calcAchat(a),s=venteDe(a);return `<tr>${td("Date",a.date)}${td("NIV",esc(a.niv),"niv")}${td("Véhicule",`<span>${esc(veh(a))}<br><span class="mut small">${Number(a.km).toLocaleString("fr-CA")} km</span></span>`)}${td("Fournisseur",`<span>${esc(a.fournisseur)}<br><span class="mut small">${TYPES[a.type]||""}</span></span>`)}${td("Prix d'achat",a.prix?fmt(a.prix):`<span class="tag">À compléter</span>`,"n")}${td("Frais",fmt(c.fraisHT),"n")}${td("Coût de revient",fmt(c.cout),"n")}${td("Total TTC",fmt(c.ttc),"n")}${td("Statut",`<span class="tag ${s?"ok":""}">${s?"Vendu":"En stock"}</span>`)}${td("",`<span>${boutons("achat",a.id)}</span>`)}</tr>`}).join(""))
   :`<div class="empty">Aucun achat à afficher.</div>`}</div>`;
 }
 function vueVentes(){
@@ -373,11 +388,11 @@ let minuterie;
 function toast(m){const t=$("#toast");t.textContent=stockageOk?"✓ "+m:"Non conservé : téléchargez une sauvegarde";t.hidden=false;clearTimeout(minuterie);minuterie=setTimeout(()=>t.hidden=true,2600)}
 function vueDonnees(){
   return `<div class="card"><h2>Sauvegarde</h2>
-  <p>Les données sont conservées uniquement dans ce navigateur, sur cet appareil. Vider les données de navigation les efface. Téléchargez une sauvegarde régulièrement.</p>
+  <p>Les données sont sauvegardées en ligne (Firebase) et partagées entre les personnes autorisées. Téléchargez quand même une copie chaque mois : une suppression se répercute partout.</p>
   <p class="mut small">${db.achats.length} achat(s), ${db.ventes.length} vente(s), ${db.factures.length} facture(s).</p>
   <div class="bar"><button class="pri" data-exp="json">Télécharger une sauvegarde</button>
   <label><button type="button" id="btnImp">Restaurer une sauvegarde</button><input type="file" id="imp" accept=".json,application/json" hidden></label>
-  <button data-demo>Charger des données d'exemple</button><button class="dgr" data-vider>Tout effacer</button></div>
+  <button class="dgr" data-vider>Tout effacer</button></div>
   <p class="err" id="expMsg" hidden></p></div>
   <div class="card"><h2>Règles de calcul</h2><ul>
   <li>Le commerce est présumé inscrit aux fichiers de la TPS et de la TVQ.</li>
@@ -502,7 +517,7 @@ function formVente(id){
   const maj=()=>{const x=lire(),a=db.achats.find(o=>o.id===x.achatId),c=calcVente(x,a?.categorie),cout=a?calcAchat(a).cout:null;
     f.querySelector("#zEch").hidden=!x.echange;
     f.querySelector("#aTvq").hidden=!(x.percoitTvq&&a?.categorie!=="autre"&&x.typeClient!=="commercant");
-    f.querySelector("#recap").innerHTML=ln("Prix de vente",fmt(x.prix))+ln("Valeur d'échange",fmt(-(x.echange?.valeur||0)))+ln("Montant taxable net (TPS)",fmt(c.baseTps))+(c.baseTvq!==c.baseTps?ln("Montant taxable (TVQ)",fmt(c.baseTvq)):"")+ln(x.avecTps?"TPS (5 %)":"TPS (non facturée)",fmt(c.tps))+ln(x.percoitTvq?"TVQ (9,975 %)":"TVQ (non perçue)",fmt(c.tvq))+(c.taxesEch?ln("Taxes facturées par le client sur l'échange",fmt(-c.taxesEch)):"")+ln(c.total<0?"Solde à remettre au client":"Total net à payer",fmt(Math.abs(c.total)),"tot")+(c.tvqSaaq?ln("Pour information : TVQ à payer à la SAAQ par le client",fmt(c.tvqSaaq),"mut small"):"")+(cout===null?"":ln("Coût de revient",fmt(cout))+ln("Marge brute",signe(x.prix-cout)))};
+    f.querySelector("#recap").innerHTML=ln("Prix de vente",fmt(x.prix))+ln("Valeur d'échange",fmt(-(x.echange?.valeur||0)))+ln("Montant taxable net (TPS)",fmt(c.baseTps))+(c.baseTvq!==c.baseTps?ln("Montant taxable (TVQ)",fmt(c.baseTvq)):"")+ln(x.avecTps?"TPS (5 %)":"TPS (non facturée)",fmt(c.tps))+ln(x.percoitTvq?"TVQ (9,975 %)":"TVQ (non perçue)",fmt(c.tvq))+(c.taxesEch?ln("Taxes facturées par le client sur l'échange",fmt(-c.taxesEch)):"")+ln(c.total<0?"Solde à remettre au client":"Total net à payer",fmt(Math.abs(c.total)),"tot")+(c.tvqSaaq?ln("Pour information : TVQ à payer à la SAAQ par le client",fmt(c.tvqSaaq),"mut small"):"")+(a&&!a.prix?`<p class="note">Le prix d'achat de ce véhicule est à compléter : la marge est faussée.</p>`:"")+(cout===null?"":ln("Coût de revient",fmt(cout))+ln("Marge brute",signe(x.prix-cout)))};
   f.addEventListener("input",ev=>{const t=ev.target;
     if(t.name==="niv"||t.name==="eNiv")majNiv(t);
     if(t.name==="niv"){const a=dispo.find(o=>o.niv===t.value);if(a)choisir(a);else el.achatId.value=""}
@@ -756,6 +771,97 @@ function zoneVoix(type){
 }
 dlg.addEventListener("close",()=>{if(ecoute){const s=ecoute;ecoute=null;s.stop()}});
 
+/* ---------- Importer un inventaire (CSV ou Excel) ---------- */
+const CHAMPS_INV=[["niv","NIV",["niv","vin","noserie","nodeserie","numerodeserie","numeroserie","serie","numerodidentification"]],["annee","Année",["annee","year","an"]],["marque","Marque",["marque","make","fabricant"]],["modele","Modèle",["modele","model"]],["km","Kilométrage",["km","kilometrage","odometre","odometer","mileage"]],["prix","Prix d'achat (coûtant), avant taxes",["coutant","prixcoutant","prixdachat","prixachat","coutdachat","coutachat","cost","cout"]],["date","Date d'achat",["datedachat","dateachat","datedacquisition","dateacquisition","datedentree","dateentree"]],["fournisseur","Fournisseur",["fournisseur","vendeur","provenance","acheteade"]],["description","Description (si année, marque et modèle sont ensemble)",["description","vehicule"]],["statut","Statut (les « vendus » sont ignorés)",["statut","status"]]];
+const cle=x=>String(x??"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+function lireCSV(texte){
+  const l1=texte.split(/\r?\n/).find(l=>l.trim())||"",sep=[";","\t",","].sort((a,b)=>l1.split(b).length-l1.split(a).length)[0];
+  const lignes=[];let l=[],c="",q=false;
+  for(let i=0;i<texte.length;i++){const x=texte[i];
+    if(q){if(x!=='"')c+=x;else if(texte[i+1]==='"'){c+='"';i++}else q=false}
+    else if(x==='"'&&!c)q=true;
+    else if(x===sep){l.push(c);c=""}
+    else if(x==="\n"){l.push(c);lignes.push(l);l=[];c=""}
+    else if(x!=="\r")c+=x}
+  if(c||l.length){l.push(c);lignes.push(l)}
+  return lignes;
+}
+function valeurCellule(v){
+  if(v===null||v===undefined)return "";
+  if(v instanceof Date)return v.toISOString().slice(0,10);
+  if(typeof v==="object")return v.richText?v.richText.map(t=>t.text).join(""):valeurCellule(v.result??v.text??"");
+  return v;
+}
+async function lireFichier(f){
+  if(/\.xls$/i.test(f.name))throw "Ancien format .xls : ouvrez-le dans Excel et enregistrez-le en .xlsx ou en CSV.";
+  const data=await f.arrayBuffer();
+  if(/\.xlsx$/i.test(f.name)){
+    try{await chargerExcel()}catch(e){throw "Le module Excel n'a pas pu être chargé (connexion Internet requise). Essayez avec un fichier CSV."}
+    const wb=new ExcelJS.Workbook();await wb.xlsx.load(data);const ws=wb.worksheets[0],l=[];
+    ws.eachRow(row=>{const r=[];row.eachCell({includeEmpty:true},(c,n)=>r[n-1]=valeurCellule(c.value));l.push(Array.from(r,x=>x??""))});
+    return l;
+  }
+  let t;try{t=new TextDecoder("utf-8",{fatal:true}).decode(data)}catch(e){t=new TextDecoder("windows-1252").decode(data)}
+  return lireCSV(t.replace(/^\ufeff/,""));
+}
+function chargerExcel(){
+  return window.ExcelJS?Promise.resolve():new Promise((ok,non)=>{const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js";s.onload=ok;s.onerror=()=>{s.remove();non()};document.head.append(s)});
+}
+/* « 12 500,00 $ », « 12,500.00 » ou 12500 -> cents */
+function argentImport(v){
+  if(typeof v==="number")return Math.round(v*100);
+  let s=String(v).replace(/[^\d.,-]/g,"");
+  const m=s.match(/[.,](\d{1,2})$/),dec=m?m[1]:"";if(m)s=s.slice(0,m.index);
+  const n=parseFloat(s.replace(/[.,]/g,"")+(dec?"."+dec:""));return Number.isFinite(n)?Math.round(n*100):0;
+}
+function dateImport(v){
+  const faire=(a,m,j)=>{const d=new Date(Date.UTC(a,m-1,j));return d.getUTCMonth()===m-1&&d.getUTCDate()===j?d.toISOString().slice(0,10):""};
+  if(typeof v==="number")return v>20000&&v<80000?new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10):"";
+  let m=String(v).trim().match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);if(m)return faire(+m[1],+m[2],+m[3]);
+  m=String(v).trim().match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})(?!\d)/);if(!m)return "";
+  let j=+m[1],mo=+m[2];if(mo>12)[j,mo]=[mo,j];return faire(m[3].length===2?2000+ +m[3]:+m[3],mo,j);
+}
+function vehiculesDuFichier(lignes,debut,col,defaut){
+  const pris=new Set(db.achats.map(a=>a.niv)),ajouts=[],ignores={niv:0,double:0,vendu:0};
+  for(const l of lignes.slice(debut)){
+    if(!l.some(x=>String(x).trim()))continue;
+    const g=k=>col[k]>=0?l[col[k]]??"":"",t=k=>String(g(k)).trim();
+    const niv=t("niv").toUpperCase().replace(/[^A-Z0-9]/g,"");
+    if(/vendu|sold/i.test(t("statut"))&&!/non|in|pas/i.test(t("statut"))){ignores.vendu++;continue}
+    if(!nivOk(niv)){ignores.niv++;continue}
+    if(pris.has(niv)){ignores.double++;continue}
+    pris.add(niv);
+    const d=t("description").match(/((?:19|20)\d\d)\s+(\S+)\s*(.*)/)||[];
+    ajouts.push({id:uid(),date:dateImport(g("date"))||defaut,fournisseur:t("fournisseur")||"Inventaire importé",type:"",niv,
+      annee:t("annee")||d[1]||"",marque:t("marque")||d[2]||(d[1]?"":t("description")),modele:t("modele")||d[3]||"",km:String(Math.round(argentImport(g("km"))/100)),
+      prix:Math.max(0,argentImport(g("prix"))),categorie:"auto",inscrit:false,tvqPrix:false,frais:[],v2:true,importe:true});
+  }
+  return {ajouts,ignores};
+}
+function dialogueImport(nom,lignes){
+  const aNiv=l=>l.some(x=>CHAMPS_INV[0][2].includes(cle(x)));
+  const h=Math.max(0,lignes.slice(0,15).findIndex(aNiv)),entetes=(lignes[h]||[]).map((x,i)=>String(x).trim()||`Colonne ${i+1}`);
+  const devine=alias=>{for(const a of alias){const i=entetes.findIndex(e=>cle(e)===a);if(i>=0)return i}return -1};
+  dlg.innerHTML=`<form novalidate><header><h2>Importer un inventaire</h2><button type="button" data-close aria-label="Fermer">✕</button></header>
+  <p class="mut small">${esc(nom)} : vérifiez que chaque information vient de la bonne colonne.</p>
+  <div class="grid">${CHAMPS_INV.map(([k,lib,al])=>choix(lib,k,[["-1","Aucune colonne"],...entetes.map((e,i)=>[String(i),e])],String(devine(al)),"w3")).join("")}
+  ${champ("Date d'achat si le fichier n'en a pas","defaut",auj(),`type="date" required`,"w3")}</div>
+  <div class="recap" id="apercu" aria-live="polite"></div>
+  <p class="note">Les véhicules sont ajoutés « En stock », sans TPS ni TVQ payées. Leur prix compte dans les achats du mois de leur date d'achat.</p>
+  <div class="act"><button type="button" data-close>Annuler</button><button class="pri" id="okImp">Importer</button></div></form>`;
+  const f=dlg.querySelector("form");
+  const lire=()=>{const col={};for(const[k]of CHAMPS_INV)col[k]=+f.elements[k].value;return {col,...vehiculesDuFichier(lignes,h+1,col,f.elements.defaut.value||auj())}};
+  const maj=()=>{const{col,ajouts,ignores}=lire(),sansPrix=ajouts.filter(a=>!a.prix).length;
+    const notes=[ignores.niv&&`${ignores.niv} sans NIV valide de 17 caractères`,ignores.double&&`${ignores.double} déjà inscrit(s) ou en double`,ignores.vendu&&`${ignores.vendu} marqué(s) vendu(s)`].filter(Boolean);
+    f.querySelector("#apercu").innerHTML=col.niv<0?"<b>Choisissez la colonne du NIV.</b>":`<b>${ajouts.length} véhicule(s) à ajouter</b>${notes.length?`<br>Ignorés : ${notes.join(", ")}.`:""}${sansPrix?`<br>${sansPrix} sans prix d'achat : à compléter après l'importation.`:""}
+    <ul class="small">${ajouts.slice(0,5).map(a=>`<li>${esc(veh(a))} · ${esc(a.niv)} · ${fmt(a.prix)}</li>`).join("")}</ul>`;
+    const b=f.querySelector("#okImp");b.disabled=!ajouts.length;b.textContent=`Importer ${ajouts.length} véhicule(s)`};
+  f.addEventListener("change",maj);
+  f.addEventListener("submit",e=>{e.preventDefault();const{ajouts}=lire();if(!ajouts.length)return;
+    db.achats.push(...ajouts);filtreStock="stock";vue="achats";sauver();dlg.close();rendre();toast(`${ajouts.length} véhicule(s) importé(s)`)});
+  dlg.showModal();maj();
+}
+
 /* ---------- Exportations ---------- */
 let telechargements=null;
 if(window.claude?.use)window.claude.use("downloads").then(d=>telechargements=d).catch(()=>{});
@@ -817,8 +923,9 @@ document.addEventListener("click",async e=>{
   else if(d.mois){let[y,m]=per.split("-").map(Number);if(!m)y+=+d.mois;else{m+=+d.mois;if(m<1){m=12;y--}if(m>12){m=1;y++}}per=`${y}-${String(m).padStart(2,"0")}`;rendre()}
   else if("close" in d)dlg.close();
   else if("demo" in d)demo();
-  else if("vider" in d){if(await confirmer("Effacer définitivement tous les achats, les ventes et les factures de ce navigateur ?")){db={achats:[],ventes:[],factures:[]};sauver();rendre()}}
+  else if("vider" in d){if(await confirmer("Effacer définitivement tous les achats, les ventes et les factures, en ligne et pour TOUTES les personnes ?")){db={achats:[],ventes:[],factures:[]};sauver();rendre()}}
   else if(b.id==="btnImp")$("#imp").click();
+  else if(b.id==="btnInv")$("#impInv").click();
   else if(d.exp==="csv")enregistrerFichier(`rapport-${per.replace("-00","")}.csv`,new Blob([csv()],{type:"text/csv;charset=utf-8"}));
   else if(d.exp==="pdf")pdf();
   else if(d.exp==="json")enregistrerFichier(`sauvegarde-registre-${auj()}.json`,new Blob([JSON.stringify(db,null,1)],{type:"application/json"}));
@@ -827,9 +934,14 @@ document.addEventListener("change",async e=>{
   const t=e.target;
   if(t.id==="mois"||t.id==="annee"){per=`${$("#annee").value}-${$("#mois").value}`;rendre()}
   else if(t.id==="fStock"){filtreStock=t.value;rendre()}
+  else if(t.id==="impInv"&&t.files[0]){
+    const f=t.files[0];t.value="";dire("");
+    try{const l=await lireFichier(f);if(l.length<2)throw "Ce fichier ne contient aucune ligne de véhicule.";dialogueImport(f.name,l)}
+    catch(x){dire(typeof x==="string"?x:"Ce fichier n'a pas pu être lu. Essayez en CSV ou en .xlsx.")}
+  }
   else if(t.id==="imp"&&t.files[0]){
     try{const d=JSON.parse(await t.files[0].text());if(!valide(d))throw 0;
-      if(await confirmer(`Remplacer les données actuelles par la sauvegarde (${d.achats.length} achats, ${d.ventes.length} ventes, ${d.factures?.length||0} factures) ?`)){db=normaliser(d);sauver();rendre()}
+      if(await confirmer(`Remplacer les données en ligne, pour toutes les personnes, par la sauvegarde (${d.achats.length} achats, ${d.ventes.length} ventes, ${d.factures?.length||0} factures) ?`)){db=normaliser(d);sauver();rendre()}
     }catch(x){dire("Ce fichier n'est pas une sauvegarde valide.")}
     t.value="";
   }
@@ -839,6 +951,129 @@ document.addEventListener("input",e=>{if(!e.target.classList.contains("rech"))re
   e.target.closest(".card").querySelectorAll("tbody tr").forEach(tr=>tr.hidden=!net(tr.textContent).includes(q))});
 window.addEventListener("storage",e=>{if(e.key===CLE){charger();rendre()}});
 charger();rendre();
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+const CONFIG={
+  apiKey:"AIzaSyBNUkpT62v1l4Vis9VeixfR3BMKrbGEXN8",
+  authDomain:"registre-100-limite.firebaseapp.com",
+  projectId:"registre-100-limite",
+  storageBucket:"registre-100-limite.firebasestorage.app",
+  messagingSenderId:"461968006259",
+  appId:"1:461968006259:web:56b8b415e05cfa1f201e06"
+};
+/* ---------- Sauvegarde en ligne (Firebase) ---------- */
+(function(){
+const COLS=["achats","ventes","factures"];
+const porte=document.querySelector("#porte"), etat=document.querySelector("#etat");
+const msg=t=>{porte.querySelector(".err").textContent=t;porte.querySelector(".err").hidden=!t};
+const bloquer=(t,form)=>{porte.hidden=false;porte.querySelector("#porteTxt").textContent=t;porte.querySelector("form").hidden=!form};
+/* Données déjà présentes dans ce navigateur (avant la sauvegarde en ligne) */
+const locales=db;
+db={achats:[],ventes:[],factures:[]};
+charger=function(){};
+stockageOk=true;illisible=false;
+const vide=()=>({achats:new Map(),ventes:new Map(),factures:new Map()});
+const stable=o=>JSON.stringify(o,(k,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(c=>[c,v[c]])):v);
+let distant=vide(), connu=vide(), recu={}, serveur={}, attente={}, ecoutes=[], pret=false, sale=false, fs, auth;
+
+if(!window.firebase){bloquer("Impossible de joindre Firebase. Vérifiez la connexion Internet, puis rechargez la page.",false);return}
+firebase.initializeApp(CONFIG);
+auth=firebase.auth();fs=firebase.firestore();
+fs.enablePersistence({synchronizeTabs:true}).catch(()=>{});
+
+function statut(){
+  const enAttente=COLS.some(c=>attente[c]);
+  etat.textContent=!navigator.onLine?"Hors ligne : sera envoyé au retour d'Internet":enAttente?"Envoi en cours…":"✓ Sauvegardé en ligne";
+}
+window.addEventListener("online",statut);window.addEventListener("offline",statut);
+
+/* On n'applique jamais une mise à jour pendant qu'un formulaire ou une confirmation est ouvert */
+function appliquer(){
+  if(!sale||document.querySelector("dialog[open]"))return;
+  sale=false;
+  for(const c of COLS){
+    const l=[...distant[c].keys()].sort().map(k=>JSON.parse(distant[c].get(k)));
+    db[c]=l;
+  }
+  normaliser(db);
+  for(const c of COLS)connu[c]=new Map(distant[c]);
+  rendre();
+}
+document.querySelectorAll("dialog").forEach(d=>d.addEventListener("close",()=>setTimeout(appliquer,0)));
+
+/* Envoie seulement les fiches ajoutées, modifiées ou supprimées */
+sauver=function(){
+  if(!pret)return;
+  const ops=[];
+  for(const c of COLS){
+    const ici=new Map(db[c].map(x=>[x.id,stable(x)]));
+    for(const [id,s] of ici)if(connu[c].get(id)!==s){ops.push(["set",c,id,JSON.parse(s)]);distant[c].set(id,s)}
+    for(const id of connu[c].keys())if(!ici.has(id)){ops.push(["delete",c,id]);distant[c].delete(id)}
+    connu[c]=ici;
+  }
+  for(let i=0;i<ops.length;i+=400){
+    const lot=fs.batch();
+    for(const [op,c,id,v] of ops.slice(i,i+400)){const r=fs.collection(c).doc(id);op==="set"?lot.set(r,v):lot.delete(r)}
+    lot.commit().catch(e=>{alert("La modification n'a PAS été sauvegardée en ligne ("+(e.code||e.message)+"). Rechargez la page et vérifiez la dernière saisie.")});
+  }
+};
+
+async function premierEnvoi(){
+  const nLoc=COLS.reduce((n,c)=>n+locales[c].length,0);
+  if(!nLoc||COLS.some(c=>distant[c].size))return;
+  if(await confirmer(`Ce navigateur contient déjà des données (${locales.achats.length} achats, ${locales.ventes.length} ventes, ${locales.factures.length} factures). Les envoyer dans la sauvegarde en ligne ?`)){
+    for(const c of COLS)db[c]=locales[c];
+    sauver();rendre();
+  }
+}
+
+function ecouter(){
+  let propose=false;
+  for(const c of COLS)ecoutes.push(fs.collection(c).onSnapshot({includeMetadataChanges:true},s=>{
+    const m=new Map();s.forEach(d=>m.set(d.id,stable(d.data())));
+    const change=!recu[c]||m.size!==distant[c].size||[...m].some(([k,v])=>distant[c].get(k)!==v);
+    recu[c]=true;attente[c]=s.metadata.hasPendingWrites;
+    if(!s.metadata.fromCache)serveur[c]=true;
+    if(change){distant[c]=m;sale=true}
+    if(COLS.every(x=>recu[x])){
+      /* Hors ligne avec un cache vide : on attend le serveur avant de montrer un registre vide */
+      if(!pret&&navigator.onLine&&!COLS.every(x=>serveur[x])&&!COLS.some(x=>distant[x].size)){bloquer("Chargement de vos données…",false);return}
+      pret=true;porte.hidden=true;appliquer();statut();
+      if(!propose&&COLS.every(x=>serveur[x])){propose=true;premierEnvoi()}
+    }
+  },e=>{
+    arreter();
+    bloquer(e.code==="permission-denied"?"Ce courriel n'est pas autorisé. Vérifiez les règles Firestore (étape des courriels), puis reconnectez-vous.":"Erreur de lecture des données ("+(e.code||e.message)+"). Rechargez la page.",true);
+    auth.signOut();
+  }));
+}
+function arreter(){ecoutes.forEach(f=>f());ecoutes=[];distant=vide();connu=vide();recu={};serveur={};attente={};pret=false;sale=false;db={achats:[],ventes:[],factures:[]};document.querySelectorAll("dialog[open]").forEach(d=>d.close());rendre()}
+
+auth.onAuthStateChanged(u=>{
+  document.querySelector("#compte").hidden=!u;
+  if(u){document.querySelector("#qui").textContent=u.email;bloquer("Chargement de vos données…",false);msg("");ecouter()}
+  else{if(ecoutes.length||pret)arreter();bloquer("Connectez-vous pour accéder au registre.",true)}
+});
+
+const f=porte.querySelector("form");
+const ERR={"auth/invalid-credential":"Courriel ou mot de passe incorrect.","auth/wrong-password":"Courriel ou mot de passe incorrect.","auth/user-not-found":"Courriel ou mot de passe incorrect.","auth/invalid-email":"Ce courriel n'est pas valide.","auth/too-many-requests":"Trop d'essais. Attendez quelques minutes.","auth/network-request-failed":"Pas de connexion Internet."};
+f.addEventListener("submit",e=>{e.preventDefault();msg("");
+  auth.signInWithEmailAndPassword(f.elements.courriel.value.trim(),f.elements.mdp.value).then(()=>f.reset()).catch(x=>msg(ERR[x.code]||"Connexion impossible ("+x.code+")."))});
+porte.querySelector("#oubli").addEventListener("click",()=>{const c=f.elements.courriel.value.trim();
+  if(!c)return msg("Écrivez d'abord votre courriel.");
+  auth.sendPasswordResetEmail(c).then(()=>msg("Si ce compte existe, un courriel de réinitialisation a été envoyé.")).catch(x=>msg(ERR[x.code]||"Envoi impossible ("+x.code+")."))});
+document.querySelector("#sortir").addEventListener("click",async()=>{
+  const reste=COLS.some(c=>attente[c]);
+  if(reste&&!await confirmer("Des modifications ne sont pas encore envoyées. Elles seront perdues si vous vous déconnectez maintenant. Continuer ?"))return;
+  arreter();
+  await auth.signOut();
+  try{await fs.terminate();await fs.clearPersistence()}catch(e){}
+  location.reload();
+});
+})();
 </script>
 </body>
 </html>
